@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 namespace Detent.Core
 {
@@ -12,8 +11,8 @@ namespace Detent.Core
     }
 
     /// <summary>
-    /// The snapping profile. One profile is shared by Grasshopper 1 and Grasshopper 2 and stored as JSON by
-    /// <see cref="SettingsStore"/>. Distances in pixels are screen pixels; everything else is in canvas units.
+    /// The snapping profile, stored as JSON by <see cref="SettingsStore"/>. Distances in pixels are screen pixels;
+    /// everything else is in canvas units.
     /// </summary>
     public sealed class SnapSettings
     {
@@ -26,7 +25,7 @@ namespace Detent.Core
 
         /// <summary>
         /// Move objects by whole canvas units only, so positions stay whole and objects that move together keep
-        /// their exact spacing. Applies even when <see cref="Enabled"/> is off. Grasshopper 1 only.
+        /// their exact spacing. Applies even when <see cref="Enabled"/> is off.
         /// </summary>
         public bool WholeUnits { get; set; } = true;
 
@@ -36,13 +35,16 @@ namespace Detent.Core
         /// <summary>Align left/right edges with objects above or below, and top/bottom edges with objects beside.</summary>
         public bool Edges { get; set; } = true;
 
-        /// <summary>Align horizontal centres with objects above or below. Off by default, as in Grasshopper 2.</summary>
+        /// <summary>
+        /// Align horizontal centres with objects above or below. Off by default, as in Grasshopper 2's built-in
+        /// snapping, so both Grasshoppers feel alike.
+        /// </summary>
         public bool Centres { get; set; }
 
         /// <summary>Keep a fixed gap to the object directly above, below, left or right.</summary>
         public bool Gaps { get; set; } = true;
 
-        /// <summary>Snap the selection's top-left corner to a grid when nothing else is in range. Grasshopper 1 only.</summary>
+        /// <summary>Snap the selection's top-left corner to a grid when nothing else is in range.</summary>
         public bool Grid { get; set; }
 
         public int GridSize { get; set; } = 10;
@@ -67,9 +69,6 @@ namespace Detent.Core
 
         public SuspendKey SuspendKey { get; set; } = SuspendKey.Ctrl;
 
-        /// <summary>Push this profile into Grasshopper 2's own snapping settings.</summary>
-        public bool SyncGrasshopper2 { get; set; } = true;
-
         /// <summary>Report what Detent does on the Rhino command line. Not in the menu; set it in the settings file.</summary>
         public bool Diagnostics { get; set; }
 
@@ -91,25 +90,5 @@ namespace Detent.Core
         }
 
         private static int Clamp(int value, int min, int max) => Math.Min(max, Math.Max(min, value));
-
-        /// <summary>
-        /// The names of the Grasshopper 2 <c>SnappingRule</c> flags this profile turns on. Names rather than values,
-        /// so the Grasshopper 2 adapter maps them by name and survives renumbering.
-        /// </summary>
-        public IReadOnlyList<string> Grasshopper2Rules()
-        {
-            var rules = new List<string>();
-            if (!Enabled)
-                return rules;
-            if (Edges)
-                rules.AddRange(new[] { "AlignLeftEdges", "AlignRightEdges", "AlignTopEdges", "AlignBottomEdges" });
-            if (Centres)
-                rules.Add("AlignMiddles");
-            if (Gaps)
-                rules.AddRange(new[] { "SpaceVerticalGaps", "SpaceHorizontalGaps" });
-            if (Wires)
-                rules.Add("AlignWires");
-            return rules;
-        }
     }
 }

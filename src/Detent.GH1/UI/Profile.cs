@@ -32,7 +32,7 @@ namespace Detent.GH1.UI
             }
         }
 
-        /// <summary>Changes the profile, saves it, and tells the canvas and Grasshopper 2.</summary>
+        /// <summary>Changes the profile, saves it, and tells the canvas.</summary>
         public static void Update(Action<SnapSettings> change)
         {
             var next = _current.Clone();

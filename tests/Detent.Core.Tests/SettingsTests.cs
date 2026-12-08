@@ -24,7 +24,6 @@ public class SettingsTests
             NeighbourRange = 500,
             ShowGuides = false,
             SuspendKey = SuspendKey.Shift,
-            SyncGrasshopper2 = false,
             Diagnostics = true,
         };
         var back = SettingsStore.Parse(SettingsStore.Serialise(s));
@@ -87,15 +86,12 @@ public class SettingsTests
     }
 
     [Fact]
-    public void Grasshopper2Rules_MatchTheProfile()
+    public void Parse_OldFileWithRemovedKey_StillLoads()
     {
-        Assert.Equal(
-            new[] { "AlignLeftEdges", "AlignRightEdges", "AlignTopEdges", "AlignBottomEdges", "SpaceVerticalGaps", "SpaceHorizontalGaps", "AlignWires" },
-            new SnapSettings().Grasshopper2Rules());
-
-        Assert.Equal(new[] { "AlignMiddles" },
-            new SnapSettings { Edges = false, Gaps = false, Wires = false, Centres = true }.Grasshopper2Rules());
-
-        Assert.Empty(new SnapSettings { Enabled = false }.Grasshopper2Rules());
+        // 0.1.0 wrote syncGrasshopper2; it was removed when Detent became Grasshopper 1 only.
+        var s = SettingsStore.Parse("{ \"syncGrasshopper2\": true, \"centres\": true, \"horizontalGap\": 50 }");
+        Assert.True(s.Centres);
+        Assert.Equal(50, s.HorizontalGap);
+        Assert.DoesNotContain("syncGrasshopper2", SettingsStore.Serialise(s));
     }
 }

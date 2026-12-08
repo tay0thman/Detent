@@ -5,8 +5,8 @@ using System.Threading;
 namespace Detent.Core
 {
     /// <summary>
-    /// Calls back when the profile file changes on disk, so an edit made in Grasshopper 1, Grasshopper 2 or a text
-    /// editor reaches every running copy. The callback runs on a worker thread; marshal to the UI thread yourself.
+    /// Calls back when the profile file changes on disk, so an edit made in another Rhino session or a text editor
+    /// reaches every running copy. The callback runs on a worker thread; marshal to the UI thread yourself.
     /// </summary>
     public sealed class ProfileWatcher : IDisposable
     {

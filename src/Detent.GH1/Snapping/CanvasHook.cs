@@ -46,6 +46,14 @@ namespace Detent.GH1.Snapping
             if (sender is not GH_Canvas canvas || e.Button != MouseButtons.Left || !Profile.Active)
                 return;
 
+            if (OtherSnappers.GeckoActive)
+            {
+                OtherSnappers.WarnGeckoOnce();
+                if (Profile.Current.Diagnostics)
+                    Log.Info($"mouse down, Snapping Gecko is on, Detent stands aside (interaction: {canvas.ActiveInteraction?.GetType().FullName ?? "none"})");
+                return;
+            }
+
             // Only Grasshopper's own drag; leave other plugins' drags (and ours) alone.
             if (canvas.ActiveInteraction is not GH_DragInteraction original || original.GetType() != typeof(GH_DragInteraction))
             {
@@ -54,12 +62,11 @@ namespace Detent.GH1.Snapping
                 return;
             }
 
-            DetentDragInteraction ours;
+            // Built from the same Windows Forms event Grasshopper used, so the drag starts at the same point.
+            GH_CanvasMouseEvent down;
             try
             {
-                // Built from the same Windows Forms event Grasshopper used, so the drag starts at the same point.
-                var down = new GH_CanvasMouseEvent(canvas.Viewport, e);
-                ours = new DetentDragInteraction(canvas, down);
+                down = new GH_CanvasMouseEvent(canvas.Viewport, e);
             }
             catch (Exception ex)
             {
@@ -67,22 +74,34 @@ namespace Detent.GH1.Snapping
                 return;
             }
 
+            // The ActiveInteraction setter destroys the interaction it replaces, so never call Destroy on
+            // either drag here. Clear Grasshopper's drag first: its Destroy stops auto-pan, and doing that
+            // before building ours means our drag's constructor turns auto-pan back on.
+            canvas.ActiveInteraction = null;
             try
             {
-                canvas.ActiveInteraction = ours;
-                original.Destroy();
-                // In case destroying the original cleared the canvas's interaction.
-                if (!ReferenceEquals(canvas.ActiveInteraction, ours))
-                    canvas.ActiveInteraction = ours;
+                canvas.ActiveInteraction = new DetentDragInteraction(canvas, down);
                 if (Profile.Current.Diagnostics)
                     Log.Info("mouse down, Grasshopper's drag swapped for Detent's");
             }
             catch (Exception ex)
             {
                 Log.Once("start a snapping drag", ex);
-                ours.Destroy();
-                if (canvas.ActiveInteraction == null)
-                    canvas.ActiveInteraction = original;
+                Restore(canvas, down);
+            }
+        }
+
+        /// <summary>Puts a plain Grasshopper drag back so the canvas keeps working when ours could not start.</summary>
+        private static void Restore(GH_Canvas canvas, GH_CanvasMouseEvent down)
+        {
+            try
+            {
+                canvas.ActiveInteraction = new GH_DragInteraction(canvas, down);
+            }
+            catch (Exception ex)
+            {
+                Log.Once("restore Grasshopper's drag", ex);
+                canvas.ActiveInteraction = null;
             }
         }
     }

@@ -1,8 +1,10 @@
 using System;
 using System.Diagnostics;
+using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 using Detent.Core;
+using Detent.GH1.Snapping;
 using Grasshopper;
 using Grasshopper.GUI.Canvas;
 using Rhino;
@@ -92,6 +94,19 @@ namespace Detent.GH1.UI
             var items = root.DropDownItems;
             items.Clear();
 
+            if (OtherSnappers.GeckoActive)
+            {
+                var paused = new ToolStripMenuItem("Paused: Snapping Gecko is on")
+                {
+                    ForeColor = Color.FromArgb(0xC0, 0x30, 0x10),
+                    ToolTipText = "Two snappers on one drag fight each other, so Detent stands aside while Snapping Gecko is on. " +
+                        "Switch it off in its menu and Detent takes over straight away. Click for details on the Rhino command line.",
+                };
+                paused.Click += (s2, e2) => OtherSnappers.ExplainGecko();
+                items.Add(paused);
+                items.Add(new ToolStripSeparator());
+            }
+
             items.Add(Toggle("Snapping", s.Enabled, (p, v) => p.Enabled = v,
                 $"Snap dragged objects to wires, edges, gaps and the grid. Hold {KeyName(s.SuspendKey)} while dragging to snap nothing."));
             items.Add(Toggle("Whole-unit moves (no drift)", s.WholeUnits, (p, v) => p.WholeUnits = v,
@@ -127,8 +142,6 @@ namespace Detent.GH1.UI
             }
 
             items.Add(new ToolStripSeparator());
-            items.Add(Toggle("Apply to Grasshopper 2", s.SyncGrasshopper2, (p, v) => p.SyncGrasshopper2 = v,
-                "Grasshopper 2 has its own snapping. With this on, Detent for Grasshopper 2 sets it from this profile."));
             items.Add(Action("Open settings file", "Edit the profile by hand. Changes apply as soon as you save.", OpenSettingsFile));
             items.Add(Action("Reset to defaults", null, Profile.Reset));
             var version = typeof(DetentMenu).Assembly.GetName().Version?.ToString(3) ?? "";

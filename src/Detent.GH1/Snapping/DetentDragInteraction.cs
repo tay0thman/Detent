@@ -22,6 +22,8 @@ namespace Detent.GH1.Snapping
         private SnapResult? _last;
         private bool _failed;
         private bool _painting;
+        private bool _destroyed;
+        private bool? _wrapped;
 
         public DetentDragInteraction(GH_Canvas canvas, GH_CanvasMouseEvent down)
             : base(canvas, down)
@@ -79,6 +81,10 @@ namespace Detent.GH1.Snapping
 
         public override void Destroy()
         {
+            // Grasshopper's Destroy clears the drag's canvas and then needs it, so a second call would throw.
+            if (_destroyed)
+                return;
+            _destroyed = true;
             if (_painting)
             {
                 _canvas.CanvasPostPaintObjects -= Paint;
@@ -89,7 +95,23 @@ namespace Detent.GH1.Snapping
         }
 
         private bool ShouldSnap(GH_CanvasMouseEvent e) =>
-            !_failed && e.Button == MouseButtons.Left && Profile.Active;
+            !_failed && e.Button == MouseButtons.Left && Profile.Active && !Wrapped();
+
+        /// <summary>
+        /// True when another plugin has wrapped this drag in its own interaction and is feeding it events (Snapping
+        /// Gecko does this). That plugin is already snapping, so Detent passes everything straight through rather
+        /// than snapping the same drag twice.
+        /// </summary>
+        private bool Wrapped()
+        {
+            if (_wrapped == null)
+            {
+                _wrapped = !ReferenceEquals(_canvas.ActiveInteraction, this);
+                if (_wrapped == true && Profile.Current.Diagnostics)
+                    Log.Info($"drag wrapped by {_canvas.ActiveInteraction?.GetType().FullName ?? "nothing"}, Detent passes it through");
+            }
+            return _wrapped.Value;
+        }
 
         private void EnsureScene()
         {
@@ -151,7 +173,7 @@ namespace Detent.GH1.Snapping
 
         private void Paint(GH_Canvas sender)
         {
-            if (_last == null || !IsActive || !Profile.Current.ShowGuides)
+            if (_last == null || !IsActive || _wrapped == true || !Profile.Current.ShowGuides)
                 return;
             try
             {

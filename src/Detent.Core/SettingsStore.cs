@@ -5,7 +5,10 @@ using System.Text.Json.Serialization;
 
 namespace Detent.Core
 {
-    /// <summary>Reads and writes the shared snapping profile as JSON.</summary>
+    /// <summary>
+    /// Reads and writes the snapping profile as JSON. Unknown keys are ignored, so files written by older versions
+    /// (for example with the removed <c>syncGrasshopper2</c>) still load.
+    /// </summary>
     public static class SettingsStore
     {
         private static readonly JsonSerializerOptions Options = new JsonSerializerOptions
@@ -19,8 +22,8 @@ namespace Detent.Core
         };
 
         /// <summary>
-        /// %APPDATA%\Detent\settings.json on Windows, ~/.config/Detent/settings.json on Mac. Both Grasshopper 1 and
-        /// Grasshopper 2 read this file.
+        /// %APPDATA%\Detent\settings.json on Windows, ~/.config/Detent/settings.json on Mac. Every Rhino session
+        /// on the machine reads this file.
         /// </summary>
         public static string DefaultPath =>
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Detent", "settings.json");
