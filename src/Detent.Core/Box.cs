@@ -82,5 +82,31 @@ namespace Detent.Core
         /// move together keep their spacing.
         /// </summary>
         public static float Round(float value) => (float)Math.Floor(value + 0.5f);
+
+        /// <summary>
+        /// The mouse coordinate to hand Grasshopper 1 so that it moves every dragged object by exactly
+        /// <paramref name="move"/> whole units.
+        ///
+        /// Grasshopper works in 32-bit floats: it takes <c>offset = mouse - mouseDown</c>, sets each object to
+        /// <c>start + offset</c>, and its layout then rounds each position <b>down</b> (<c>Math.Floor</c>). The
+        /// obvious <c>mouseDown + move</c> can lose its last bit, leaving <c>offset</c> a hair below
+        /// <paramref name="move"/>; objects whose positions can hold that hair then round down one unit short while
+        /// others do not, and the group drifts. This returns a coordinate whose float distance from
+        /// <paramref name="mouseDown"/> is at least <paramref name="move"/> and less than half a unit more, so
+        /// <c>start + offset</c> can never round below <c>start + move</c> and every object lands on it exactly.
+        /// </summary>
+        public static float MouseFor(float mouseDown, float move)
+        {
+            var target = mouseDown + move;
+            for (var i = 0; i < 8 && Distance(target, mouseDown) < move; i++)
+                target = MathF.BitIncrement(target);
+            for (var i = 0; i < 8 && Distance(target, mouseDown) >= move + 0.5f; i++)
+                target = MathF.BitDecrement(target);
+            return target;
+        }
+
+        // Kept out of line so the subtraction is done in 32-bit floats, exactly as Grasshopper does it.
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static float Distance(float to, float from) => to - from;
     }
 }

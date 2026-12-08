@@ -146,7 +146,8 @@ namespace Detent.GH1.Snapping
             var result = SnapEngine.Solve(scene, e.CanvasX - down.X, e.CanvasY - down.Y, sender.Viewport.Zoom, settings, Suspended(settings));
             _last = result;
 
-            var canvasPoint = new PointF(down.X + result.Dx, down.Y + result.Dy);
+            // Not down + delta: in 32-bit floats that can land a hair short and Grasshopper rounds positions down.
+            var canvasPoint = new PointF(Whole.MouseFor(down.X, result.Dx), Whole.MouseFor(down.Y, result.Dy));
             var controlPoint = sender.Viewport.ProjectPoint(canvasPoint);
             var control = new Point((int)Math.Round(controlPoint.X), (int)Math.Round(controlPoint.Y));
             return new GH_CanvasMouseEvent(control, canvasPoint, e.Button, e.Clicks, e.Delta);

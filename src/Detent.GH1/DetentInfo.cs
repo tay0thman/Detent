@@ -21,6 +21,7 @@ namespace Detent.GH1
 
         public override string AuthorContact => "";
 
-        public override string AssemblyVersion => GetType().Assembly.GetName().Version?.ToString() ?? "0.0.0";
+        // Three parts, to match the Yak package version (1.0.0, not 1.0.0.0).
+        public override string AssemblyVersion => GetType().Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
     }
 }

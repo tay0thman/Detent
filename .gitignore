@@ -2,7 +2,6 @@
 bin/
 obj/
 *.yak
-manifest.yml
 
 # Visual Studio / Rider / VS Code
 .vs/

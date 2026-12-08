@@ -1,0 +1,20 @@
+---
+name: Detent
+# The Release build passes the real version to yak build (--version), from Directory.Build.props.
+version: 0.0.0
+authors:
+- BA
+description: >-
+  Canvas snapping for Grasshopper 1. Straightens wires, aligns edges and centres, keeps even gaps and has an
+  optional grid. Every dragged object gets the same whole-unit move, so grouped components never drift out of
+  alignment. Settings are in the Detent menu. Stands aside while Snapping Gecko is switched on.
+url: https://github.com/tay0thman/Detent
+keywords:
+- snapping
+- snap
+- alignment
+- align
+- canvas
+- layout
+- wires
+- guid:b015588b-21f3-4235-bc97-e581dea42b50

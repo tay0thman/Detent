@@ -1,54 +1,73 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- Rhino 9 on .NET (netcore) only, as for Metronome.
-         net8.0-windows  Rhino 9 Windows
-         net8.0          Rhino 9 Mac -->
-    <TargetFrameworks>net8.0-windows;net8.0</TargetFrameworks>
+    <!-- Rhino on .NET (netcore) only, Windows only. One build per Rhino, each against that Rhino's Grasshopper:
+         net7.0-windows  Rhino 8 (runs on .NET 7 or .NET 8)
+         net8.0-windows  Rhino 9 -->
+    <TargetFrameworks>net7.0-windows;net8.0-windows</TargetFrameworks>
     <AssemblyName>Detent</AssemblyName>
     <RootNamespace>Detent.GH1</RootNamespace>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <TargetExt>.gha</TargetExt>
-    <NoWarn>$(NoWarn);NU1701;NETSDK1086</NoWarn>
+    <NoWarn>$(NoWarn);NU1701</NoWarn>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWindowsForms>true</UseWindowsForms>
     <Title>Detent</Title>
     <Description>Canvas snapping for Grasshopper: straight wires, aligned edges, even gaps and an optional grid, with whole-unit moves that never drift.</Description>
   </PropertyGroup>
 
+  <!-- Minimum supported Grasshopper for each Rhino: its first release. Yak reads these to tag the packages
+       rh8_0 and rh9_0, so each package installs in every service release of its Rhino. -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net7.0-windows'">
+    <GrasshopperVersion>8.0.23304.9001</GrasshopperVersion>
+    <RhinoMajor>8</RhinoMajor>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net8.0-windows'">
+    <GrasshopperVersion>9.0.26300.9401</GrasshopperVersion>
+    <RhinoMajor>9</RhinoMajor>
+  </PropertyGroup>
+
   <ItemGroup>
-    <!-- Minimum supported Grasshopper: the first Rhino 9 release. -->
-    <PackageReference Include="Grasshopper" Version="9.0.26300.9401" ExcludeAssets="runtime" />
+    <PackageReference Include="Grasshopper" Version="$(GrasshopperVersion)" ExcludeAssets="runtime" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Detent.Core\Detent.Core.csproj" />
   </ItemGroup>
 
-  <!-- The canvas, its events and the menu bar are Windows Forms. -->
-  <PropertyGroup Condition="$(TargetFramework.Contains('-windows'))">
-    <UseWindowsForms>true</UseWindowsForms>
-  </PropertyGroup>
-
-  <ItemGroup Condition="!$(TargetFramework.Contains('-windows'))">
-    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
-  </ItemGroup>
-
-  <!-- Release builds also produce a Yak package (bin\Release\*.yak) when Rhino 9's Yak.exe is present. -->
-  <Target Name="BuildYakPackage" AfterTargets="DispatchToInnerBuilds" Condition="'$(Configuration)' == 'Release'">
+  <!--
+    Release builds also produce one Yak package per Rhino in bin\Release\, for example
+    detent-1.0.0-rh8_0-win.yak and detent-1.0.0-rh9_0-win.yak. Each package holds only its own build
+    (Detent.gha and Detent.Core.dll) at the package root, plus Yak\manifest.yml. Runs once per target framework,
+    after that framework is built.
+  -->
+  <Target Name="BuildYakPackage" AfterTargets="Build" Condition="'$(Configuration)' == 'Release' and '$(TargetFramework)' != ''">
     <PropertyGroup>
-      <YakExecutable Condition="'$(YakExecutable)' == '' and $([MSBuild]::IsOSPlatform(windows)) and Exists('C:\Program Files\Rhino 9\System\Yak.exe')">C:\Program Files\Rhino 9\System\Yak.exe</YakExecutable>
-      <YakExecutable Condition="'$(YakExecutable)' == '' and $([MSBuild]::IsOSPlatform(osx)) and Exists('/Applications/Rhino 9.app/Contents/Resources/bin/yak')">/Applications/Rhino 9.app/Contents/Resources/bin/yak</YakExecutable>
+      <YakExecutable Condition="'$(YakExecutable)' == '' and Exists('C:\Program Files\Rhino 9\System\Yak.exe')">C:\Program Files\Rhino 9\System\Yak.exe</YakExecutable>
+      <YakStage>$(MSBuildProjectDirectory)\bin\Release\yak\rh$(RhinoMajor)\</YakStage>
+      <YakOutput>$(MSBuildProjectDirectory)\bin\Release\</YakOutput>
     </PropertyGroup>
 
-    <Warning Text="Could not find Rhino 9 Yak executable; skipping Yak package." Condition="'$(YakExecutable)' == ''" />
+    <Warning Text="Could not find Rhino 9's Yak.exe; skipping the Rhino $(RhinoMajor) Yak package." Condition="'$(YakExecutable)' == ''" />
 
     <ItemGroup>
-      <YakFilesToDelete Include="$(OutputPath)*.yak;$(OutputPath)**\manifest.yml" />
+      <!-- No .pdb files: they record the build machine's paths even with PathMap, and Detent's error
+           messages do not use line numbers. -->
+      <YakStageFiles Include="$(TargetDir)Detent.gha;$(TargetDir)Detent.Core.dll" />
+      <YakStageFiles Include="$(MSBuildProjectDirectory)\Yak\manifest.yml" />
+      <YakOldPackages Include="$(YakOutput)detent-*-rh$(RhinoMajor)_*.yak" />
     </ItemGroup>
-    <Delete Files="@(YakFilesToDelete)" Condition="'$(YakExecutable)' != ''" />
 
-    <Exec Command="&quot;$(YakExecutable)&quot; spec" WorkingDirectory="$(OutputPath)" Condition="'$(YakExecutable)' != ''" />
-    <Exec Command="&quot;$(YakExecutable)&quot; build" WorkingDirectory="$(OutputPath)" Condition="'$(YakExecutable)' != ''" />
+    <RemoveDir Directories="$(YakStage)" Condition="'$(YakExecutable)' != ''" />
+    <Delete Files="@(YakOldPackages)" Condition="'$(YakExecutable)' != ''" />
+    <Copy SourceFiles="@(YakStageFiles)" DestinationFolder="$(YakStage)" Condition="'$(YakExecutable)' != ''" />
+    <Exec Command="&quot;$(YakExecutable)&quot; build --platform win --version $(Version)" WorkingDirectory="$(YakStage)" Condition="'$(YakExecutable)' != ''" />
+
+    <ItemGroup>
+      <YakBuilt Include="$(YakStage)*.yak" />
+    </ItemGroup>
+    <Move SourceFiles="@(YakBuilt)" DestinationFolder="$(YakOutput)" Condition="'$(YakExecutable)' != ''" />
+    <Message Importance="high" Text="Yak package: @(YakBuilt->'$(YakOutput)%(Filename)%(Extension)')" Condition="'$(YakExecutable)' != ''" />
   </Target>
 
 </Project>

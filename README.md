@@ -1,16 +1,20 @@
 # Detent
 
-Canvas snapping for Grasshopper 1 in Rhino 9: straight wires, aligned edges, even gaps and an optional grid. Moves are always whole canvas units, so aligned layouts stay aligned however often you move them.
+Canvas snapping for Grasshopper 1 in Rhino 8 and Rhino 9 (Windows, running on .NET): straight wires, aligned edges, even gaps and an optional grid. Moves are always whole canvas units, so aligned layouts stay aligned however often you move them.
+
+Install it from Rhino's Package Manager (search for **Detent**), or with `_PackageManager` on the command line.
 
 Grasshopper 2 has snapping built in (**Layout Alignment**), so Detent is a Grasshopper 1 plugin only. See [Grasshopper 2](#grasshopper-2).
 
-> **Status (2026-12-07):** **snapping works in Grasshopper 1 on Rhino 9.** The plugin builds with no warnings, and the snapping engine and settings have 32 unit tests, all passing. The first Rhino test failed when swapping Grasshopper's drag (see [Assumptions to check](#assumptions-to-check), item 2). After the fix, drags snap, and Detent stands aside while Snapping Gecko is switched on and takes over when it is switched off. The rest of the [checklist](#test-in-rhino) has not been worked through yet.
+> **Status (2026-12-08): version 1.0.0**, for Rhino 8 and Rhino 9 on Windows (.NET only, not .NET Framework). Snapping works in Grasshopper 1 on Rhino 9; Rhino 8's Grasshopper has the same drag code (checked in Rhino 8.35's `Grasshopper.dll`) and the Rhino 8 build compiles against Rhino 8.0's Grasshopper, but it has not been tried in Rhino 8. Builds have no warnings, and 38 unit tests pass, including ones that replay Grasshopper's drag arithmetic to show groups do not drift ([item 3](#assumptions-to-check)). The rest of the [checklist](#test-in-rhino) has not been worked through yet.
 
 ## Why
 
 [Snapping Gecko](https://www.food4rhino.com/en/app/snappinggecko) adds snapping to the Grasshopper 1 canvas. Its users report that it makes grouped components drift: move a group a few times and the components inside slowly fall out of alignment ([McNeel forum, Apr 2025](https://discourse.mcneel.com/t/snapping-gecko-alternative/203106)). A McNeel admin traced a similar drift in plain Grasshopper to positions being rounded at screen resolution ([forum, Aug 2026](https://discourse.mcneel.com/t/wire-alignment-gradually-drifts-when-moving-components/221274)).
 
-Detent is built around one rule: **every dragged object gets the same move, and that move is a whole number of canvas units.** Whole positions stay whole, and objects that move together keep their exact spacing. There is a unit test showing how rounding each object separately (the .NET default, halves to even) changes a 1-unit gap into 2, while Detent's single rounded move keeps it at 1.
+Detent is built around one rule: **every dragged object gets the same move, and that move is a whole number of canvas units.** Whole positions stay whole, and objects that move together keep their exact spacing.
+
+Where the drift comes from (read from the installed `Grasshopper.dll`, see [item 3](#assumptions-to-check)): Grasshopper turns mouse pixels into canvas units by dividing by the zoom, works out the move in 32-bit floats, adds it to each object's position, and then rounds each position **down** to a whole unit. At most zoom levels the move is a fraction, and float error can leave it a hair under a whole number for some objects and not others, so one object moves a unit less than its neighbours. Zoom levels of exactly 0.5, 1 and 2 never drift; in a simulation of Grasshopper's arithmetic, 1.5% of drags at zoom 0.75 split a group by a unit. Each split is permanent, so they add up.
 
 ## The name
 
@@ -69,14 +73,14 @@ A **Detent** menu appears in the Grasshopper menu bar, before Help:
 
 How a snap is chosen, per axis: every candidate within reach is scored by distance. Wires pull twice as hard as edges, and harder again when one move straightens several wires, so two wires at 3 units beat one wire at 2, but one wire at 2 beats two at 6. The grid only applies on an axis where nothing else is within reach.
 
-**Settings file:** `%APPDATA%\Detent\settings.json` (Mac: `~/.config/Detent/settings.json`). Every running Rhino reads it, and edits apply as soon as you save. Keys Detent no longer uses, such as `syncGrasshopper2` from 0.1.0, are ignored. Fields not in the menu:
+**Settings file:** `%APPDATA%\Detent\settings.json`, shared by Rhino 8 and Rhino 9. Every running Rhino reads it, and edits apply as soon as you save. Keys Detent no longer uses, such as `syncGrasshopper2` from 0.1.0, are ignored. Fields not in the menu:
 
 - `neighbourRange` (default 300): how far, in canvas units, another object can be and still count for alignment.
 - `diagnostics` (default false): report what Detent does on the Rhino command line. Turn it on for the first test.
 
 ## Build and run
 
-Requirements: .NET SDK 8 or later (10 used here) and Rhino 9.
+Requirements: Windows, .NET SDK 8 or later (10 used here), and Rhino 8 and/or Rhino 9 for testing. The build fetches Grasshopper for both Rhinos from NuGet; nothing is read from the Rhino installs.
 
 ```powershell
 dotnet build Detent.sln
@@ -86,7 +90,45 @@ dotnet build Detent.sln
 dotnet test Detent.sln
 ```
 
-Output: `src\Detent.GH1\bin\Debug\net8.0-windows\Detent.gha` (+ `Detent.Core.dll`).
+One build per Rhino, each compiled against that Rhino's first Grasshopper, so it loads in every later service release:
+
+| Rhino | Folder | Built against |
+|---|---|---|
+| Rhino 8 (runs on .NET 7 or .NET 8) | `src\Detent.GH1\bin\Debug\net7.0-windows\` | Grasshopper 8.0.23304.9001 |
+| Rhino 9 | `src\Detent.GH1\bin\Debug\net8.0-windows\` | Grasshopper 9.0.26300.9401 |
+
+Each folder holds `Detent.gha` and `Detent.Core.dll`. `Detent.Core` targets .NET 7, so both Rhinos can load it.
+
+### Yak packages
+
+A Release build also makes one Yak package per Rhino in `src\Detent.GH1\bin\Release\`:
+
+```powershell
+dotnet build src\Detent.GH1\Detent.GH1.csproj -c Release
+```
+
+- `detent-<version>-rh8_0-win.yak`: installs in Rhino 8.0 and later 8.x.
+- `detent-<version>-rh9_0-win.yak`: installs in Rhino 9.0 and later 9.x.
+
+Yak reads the `rh8_0`/`rh9_0` part from the Grasshopper version each build references. Each package holds only `Detent.gha`, `Detent.Core.dll` and [`manifest.yml`](src/Detent.GH1/Yak/manifest.yml), at the package root. The version comes from `Directory.Build.props`. Release builds map the repository folder to `/_/` (`PathMap`), and the packages leave out `.pdb` files, so no local paths are published.
+
+Why two packages rather than one: Yak only offers a package to a newer Rhino (an `rh8` package in Rhino 9) in its non-strict mode, and a folder holding both builds would load the Rhino 9 build in a Rhino 8 that runs on .NET 8, because Rhino picks the `netN.0-windows` folder that matches the .NET it runs on.
+
+To publish (Rhino 9's `Yak.exe`; log in once per machine with your Rhino account):
+
+```powershell
+& "C:\Program Files\Rhino 9\System\Yak.exe" login
+```
+
+```powershell
+& "C:\Program Files\Rhino 9\System\Yak.exe" push src\Detent.GH1\bin\Release\detent-1.0.0-rh8_0-win.yak
+```
+
+```powershell
+& "C:\Program Files\Rhino 9\System\Yak.exe" push src\Detent.GH1\bin\Release\detent-1.0.0-rh9_0-win.yak
+```
+
+A pushed version cannot be replaced, only hidden with `yak yank`; bump the version in `Directory.Build.props` for every release.
 
 ## Test in Rhino
 
@@ -100,18 +142,28 @@ Run these from the repository folder. **Always rebuild first:**
    ```
 
 3. Turn on diagnostics for the first run. Create `%APPDATA%\Detent\settings.json` with `{ "diagnostics": true }`, or set it with **Open settings file** later.
-4. Launch Rhino 9 with Detent loaded from the build output (nothing is installed):
+4. Launch Rhino with Detent loaded from the build output (nothing is installed). If Detent is also installed from the Package Manager, uninstall it first, or Rhino may load that copy instead. Point each Rhino at its own build folder, not at `bin\Debug\` (see [Yak packages](#yak-packages) for why):
+
+   Rhino 9:
 
    ```powershell
-   $env:RHINO_PACKAGE_DIRS = "$PWD\src\Detent.GH1\bin\Debug\"; & "C:\Program Files\Rhino 9\System\Rhino.exe" /netcore /runscript="_Grasshopper"
+   $env:RHINO_PACKAGE_DIRS = "$PWD\src\Detent.GH1\bin\Debug\net8.0-windows\"; & "C:\Program Files\Rhino 9\System\Rhino.exe" /netcore /runscript="_Grasshopper"
    ```
 
-   Or in Visual Studio set `Detent.GH1` as the startup project, pick **Rhino 9 - netcore** and press F5.
+   Rhino 8:
+
+   ```powershell
+   $env:RHINO_PACKAGE_DIRS = "$PWD\src\Detent.GH1\bin\Debug\net7.0-windows\"; & "C:\Program Files\Rhino 8\System\Rhino.exe" /netcore /runscript="_Grasshopper"
+   ```
+
+   Or in Visual Studio set `Detent.GH1` as the startup project, pick **Rhino 9 - netcore** or **Rhino 8 - netcore** and press F5.
 
 Checklist:
 
 - [x] Dragging a component prints `mouse down, Grasshopper's drag swapped for Detent's` and `drag started: …` on the Rhino command line. (2026-12-07)
 - [x] With Snapping Gecko switched on, Detent stands aside and says so; switched off, Detent takes over. (2026-12-07)
+- [ ] Rhino 8: Grasshopper loads Detent, the Detent menu appears, and a drag prints `swapped for Detent's`.
+- [ ] Installed from the Package Manager (not `RHINO_PACKAGE_DIRS`), in both Rhino 8 and Rhino 9.
 - [ ] If Snapping Gecko is installed and on: the Detent menu starts with **Paused: Snapping Gecko is on**.
 - [ ] A **Detent** menu sits before Help in the Grasshopper menu bar.
 - [ ] Wires: drag a component whose input comes from a slider. Near level, it clicks into place, the wire goes straight, and a thick coral line shows it.
@@ -125,31 +177,35 @@ Checklist:
 
 ## Assumptions to check
 
-Both were confirmed by reading the installed `Grasshopper.dll` and by the first Rhino test.
+Items 1 and 2 were confirmed by reading the installed `Grasshopper.dll` and by the first Rhino test. Item 3 was found by reading it and is covered by unit tests. All three hold for Rhino 8.35's `Grasshopper.dll` too: same drag arithmetic, same round-down, same clean-up, same three private fields.
 
 1. ~~Grasshopper 1 creates its drag on mouse down.~~ **Confirmed:** `GH_Canvas.MouseDown_DefaultBehaviour` creates `GH_DragInteraction` when you press on a component, parameter or group with something selected. Clicks that a widget or an object handles itself (sliders, panels, buttons) never get a drag, so Detent leaves them alone.
 2. ~~`GH_DragInteraction` positions objects from the mouse event it is given.~~ **Confirmed:** it moves everything by the event's canvas position minus the mouse-down point, in both move and copy (Alt) mode, and records undo from the same event.
    - Also confirmed: the `GH_Canvas.ActiveInteraction` setter destroys the interaction it replaces, and a destroyed `GH_DragInteraction` throws if it is destroyed again. The first Rhino test of 0.1.0 hit exactly that (`NullReferenceException` on every drag, and a stuck canvas afterwards). Detent now clears Grasshopper's drag through the setter before building its own, never calls `Destroy` itself, and puts a plain Grasshopper drag back if its own cannot start.
+3. **Grasshopper rounds positions down, in 32-bit floats.** `GH_DragInteraction.DragObjects` (and the Alt-copy path) computes `offset = mouse - mouseDown` and sets each object to `start + offset`, both as 32-bit floats. `GH_ComponentAttributes.Layout` then sets `Pivot = GH_Convert.ToPoint(Pivot)`, which uses `Math.Floor`. The mouse comes from `GH_Viewport.UnprojectX`, `(pixel - panX) * (1 / zoom)`.
+   - Detent 0.1.0 handed Grasshopper a mouse at `mouseDown + move`. In floats that sum can lose its last bit, so the offset Grasshopper computed was sometimes a hair under the whole move. Objects at small coordinates then rounded down a unit short while others did not: about 3% of drags split a group, as often as or more often than plain Grasshopper at most zoom levels.
+   - Fixed in `Whole.MouseFor`: it picks the float mouse coordinate whose distance from `mouseDown`, as Grasshopper computes it, is at least the move and less than half a unit over, so every object lands exactly on its start plus the move. `GrasshopperDragTests` replays Grasshopper's arithmetic near every power of two and over 200,000 random viewports, and finds no drift.
 
 ## Project layout
 
 ```
 Detent/
 ├─ Detent.sln
-├─ Directory.Build.props            # version, company, language settings
+├─ Directory.Build.props            # version, company, language settings, Release PathMap
 ├─ src/
-│  ├─ Detent.Core/                  # net8.0, no Rhino or Grasshopper references
-│  │  ├─ Box.cs                     # Box, WireEnd, Whole (half-up rounding)
+│  ├─ Detent.Core/                  # net7.0, no Rhino or Grasshopper references
+│  │  ├─ Box.cs                     # Box, WireEnd, Whole (half-up rounding, MouseFor)
 │  │  ├─ SnapEngine.cs              # SnapScene, SnapResult, Guide, the solver
 │  │  ├─ SnapSettings.cs            # the profile
 │  │  ├─ SettingsStore.cs           # JSON load/save (atomic write)
 │  │  └─ ProfileWatcher.cs          # reloads the profile when the file changes
-│  └─ Detent.GH1/                   # Detent.gha, net8.0-windows + net8.0 (Mac)
+│  └─ Detent.GH1/                   # Detent.gha: net7.0-windows (Rhino 8) + net8.0-windows (Rhino 9)
 │     ├─ DetentInfo.cs, DetentPriority.cs
 │     ├─ Snapping/                  # CanvasHook, DetentDragInteraction, SceneBuilder, DragAccess, GuidePainter, OtherSnappers
 │     ├─ UI/                        # DetentMenu, Profile, Log
-│     └─ Properties/launchSettings.json   # Rhino 9 - netcore debug profile
-└─ tests/Detent.Core.Tests/         # xUnit
+│     ├─ Yak/manifest.yml           # Yak package manifest (version set by the build)
+│     └─ Properties/launchSettings.json   # Rhino 9 and Rhino 8 netcore debug profiles
+└─ tests/Detent.Core.Tests/         # xUnit; GrasshopperDragTests replays Grasshopper's drag arithmetic
 ```
 
 ## Decisions
@@ -161,15 +217,15 @@ Detent/
   - Rhino 9 leaves such a `.rhp` to Grasshopper 2 and writes a `.grasshopper-only` note beside it, so one Yak package can carry a `.gha` and a Grasshopper 2 `.rhp` side by side (LunchBox does).
   - Layout Alignment's settings live in `Grasshopper2.UI.Canvas.SnappingSettings.Current`, which is public and settable, and are saved to `%APPDATA%\Grasshopper2\Settings\CanvasSnapping.ghs`. Its out-of-the-box defaults are every rule except centres, gaps 10 and 100, and snap distances 5 and 5.
   - Whole-unit moves or a grid in Grasshopper 2 would need a hook into its drag, which is `sealed`.
-- **Rhino 9 netcore only**, as for Metronome.
+- **Rhino 8 and Rhino 9, .NET only, Windows only (1.0.0).** No .NET Framework (`net48`) build for Rhino 8 started that way. No Mac build: it was never tested, and the canvas hooks and menu are Windows Forms.
 - **Defaults close to Grasshopper 2's Layout Alignment** (centres off, everything else on), so moving between the two Grasshoppers feels alike.
 
 ## Roadmap
 
 | Phase | Scope |
 |---|---|
-| 1 (now) | Live snapping in Grasshopper 1, Snapping Gecko detection |
-| 2 | Work through the Rhino checklist; icon; Yak package |
+| 1 (1.0.0) | Live snapping in Grasshopper 1 for Rhino 8 and 9, Snapping Gecko detection, Yak packages |
+| 2 | Work through the Rhino checklist; icon |
 | 3 | Commands for the selection: straighten all wires, distribute evenly, repair drift in old files |
 | 4 | Snap while resizing panels and sliders; snap groups to each other |
 
