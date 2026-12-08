@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- net8.0 matches both hosts: Grasshopper 1 on Rhino 9 (netcore) and Grasshopper 2. -->
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Detent.Core</RootNamespace>
+    <Description>Detent snapping engine and settings. No Rhino or Grasshopper references, so Grasshopper 1 and 2 share it.</Description>
+  </PropertyGroup>
+
+</Project>

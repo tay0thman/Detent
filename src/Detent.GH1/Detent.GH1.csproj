@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Rhino 9 on .NET (netcore) only, as for Metronome.
+         net8.0-windows  Rhino 9 Windows
+         net8.0          Rhino 9 Mac -->
+    <TargetFrameworks>net8.0-windows;net8.0</TargetFrameworks>
+    <AssemblyName>Detent</AssemblyName>
+    <RootNamespace>Detent.GH1</RootNamespace>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <TargetExt>.gha</TargetExt>
+    <NoWarn>$(NoWarn);NU1701;NETSDK1086</NoWarn>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Title>Detent</Title>
+    <Description>Canvas snapping for Grasshopper: straight wires, aligned edges, even gaps and an optional grid, with whole-unit moves that never drift.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Minimum supported Grasshopper: the first Rhino 9 release. -->
+    <PackageReference Include="Grasshopper" Version="9.0.26300.9401" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Detent.Core\Detent.Core.csproj" />
+  </ItemGroup>
+
+  <!-- The canvas, its events and the menu bar are Windows Forms. -->
+  <PropertyGroup Condition="$(TargetFramework.Contains('-windows'))">
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+
+  <ItemGroup Condition="!$(TargetFramework.Contains('-windows'))">
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+  </ItemGroup>
+
+  <!-- Release builds also produce a Yak package (bin\Release\*.yak) when Rhino 9's Yak.exe is present. -->
+  <Target Name="BuildYakPackage" AfterTargets="DispatchToInnerBuilds" Condition="'$(Configuration)' == 'Release'">
+    <PropertyGroup>
+      <YakExecutable Condition="'$(YakExecutable)' == '' and $([MSBuild]::IsOSPlatform(windows)) and Exists('C:\Program Files\Rhino 9\System\Yak.exe')">C:\Program Files\Rhino 9\System\Yak.exe</YakExecutable>
+      <YakExecutable Condition="'$(YakExecutable)' == '' and $([MSBuild]::IsOSPlatform(osx)) and Exists('/Applications/Rhino 9.app/Contents/Resources/bin/yak')">/Applications/Rhino 9.app/Contents/Resources/bin/yak</YakExecutable>
+    </PropertyGroup>
+
+    <Warning Text="Could not find Rhino 9 Yak executable; skipping Yak package." Condition="'$(YakExecutable)' == ''" />
+
+    <ItemGroup>
+      <YakFilesToDelete Include="$(OutputPath)*.yak;$(OutputPath)**\manifest.yml" />
+    </ItemGroup>
+    <Delete Files="@(YakFilesToDelete)" Condition="'$(YakExecutable)' != ''" />
+
+    <Exec Command="&quot;$(YakExecutable)&quot; spec" WorkingDirectory="$(OutputPath)" Condition="'$(YakExecutable)' != ''" />
+    <Exec Command="&quot;$(YakExecutable)&quot; build" WorkingDirectory="$(OutputPath)" Condition="'$(YakExecutable)' != ''" />
+  </Target>
+
+</Project>
