@@ -167,6 +167,123 @@ public class SnapEngineTests
         Assert.Equal(SnapKind.Wire, r.KindY);
     }
 
+    // Both axes in one drag. Each axis picks its own snap, so a sideways snap never blocks an up-down one.
+
+    [Fact]
+    public void BothAxes_EdgeOfObjectAbove_AndStraightWire()
+    {
+        // Left edge 3 right of the object above's; input wire 5 above straight.
+        var wires = new[] { new WireEnd(movingX: 3, movingY: 110, fixedX: -100, fixedY: 115) };
+        var scene = new SnapScene(new Box(3, 100, 50, 20), new[] { new Box(0, 0, 60, 30) }, wires);
+        var r = SnapEngine.Solve(scene, 0f, 0f, 1f, new SnapSettings());
+        Assert.Equal((-3f, 5f), (r.Dx, r.Dy));
+        Assert.Equal((SnapKind.Edge, SnapKind.Wire), (r.KindX, r.KindY));
+    }
+
+    [Fact]
+    public void BothAxes_GapAndTopEdge_OfTheSameObjectBeside()
+    {
+        // 43 to the right of the other (gap 40) and 2 lower than its top.
+        var scene = Scene(new Box(103, 52, 50, 20), new Box(0, 50, 60, 30));
+        var r = SnapEngine.Solve(scene, 0f, 0f, 1f, new SnapSettings());
+        Assert.Equal((-3f, -2f), (r.Dx, r.Dy));
+        Assert.Equal((SnapKind.Gap, SnapKind.Edge), (r.KindX, r.KindY));
+    }
+
+    [Fact]
+    public void BothAxes_EdgeAndGap_OfTheSameObjectAbove()
+    {
+        // Left edge 5 short of the object above's, and 13 below it (gap 10).
+        var scene = Scene(new Box(0, 43, 50, 20), new Box(5, 0, 60, 30));
+        var r = SnapEngine.Solve(scene, 0f, 0f, 1f, new SnapSettings());
+        Assert.Equal((5f, -3f), (r.Dx, r.Dy));
+        Assert.Equal((SnapKind.Edge, SnapKind.Gap), (r.KindX, r.KindY));
+    }
+
+    [Fact]
+    public void BothAxes_EdgeOfObjectAbove_AndTopOfObjectBeside()
+    {
+        var above = new Box(200, 0, 60, 30);
+        var beside = new Box(0, 100, 60, 30);
+        var scene = Scene(new Box(203, 102, 50, 20), above, beside);
+        var r = SnapEngine.Solve(scene, 0f, 0f, 1f, new SnapSettings());
+        Assert.Equal((-3f, -2f), (r.Dx, r.Dy));
+        Assert.Equal((SnapKind.Edge, SnapKind.Edge), (r.KindX, r.KindY));
+        Assert.Contains(r.Guides, g => g.IsVertical && g.X1 == 200f);
+        Assert.Contains(r.Guides, g => !g.IsVertical && g.Y1 == 100f);
+    }
+
+    // Shift-drags. Grasshopper keeps the larger move and zeroes the other after Detent has snapped, so Detent locks
+    // the same axis first: it snaps only along that axis and draws no guide for a snap Grasshopper would drop.
+
+    private static SnapScene Diagonal() =>
+        Scene(new Box(203, 102, 50, 20), new Box(200, 0, 60, 30), new Box(0, 100, 60, 30));
+
+    [Theory]
+    [InlineData(5f, 3f, DragAxes.HorizontalOnly)]
+    [InlineData(-5f, 3f, DragAxes.HorizontalOnly)]
+    [InlineData(3f, -5f, DragAxes.VerticalOnly)]
+    [InlineData(4f, -4f, DragAxes.HorizontalOnly)]
+    [InlineData(0f, 0f, DragAxes.HorizontalOnly)]
+    public void ShiftLock_KeepsTheLargerMove_SidewaysOnATie(float dx, float dy, DragAxes expected)
+    {
+        Assert.Equal(expected, SnapEngine.ShiftLockedAxes(dx, dy));
+    }
+
+    [Fact]
+    public void HorizontalOnly_SnapsSideways_AndHoldsTheVerticalMoveAtZero()
+    {
+        // Unlocked, this drag snaps 3 left and 2 up (see BothAxes_EdgeOfObjectAbove_AndTopOfObjectBeside).
+        var r = SnapEngine.Solve(Diagonal(), 1f, 1f, 1f, new SnapSettings(), axes: DragAxes.HorizontalOnly);
+        Assert.Equal((-3f, 0f), (r.Dx, r.Dy));
+        Assert.Equal((SnapKind.Edge, SnapKind.None), (r.KindX, r.KindY));
+        Assert.Contains(r.Guides, g => g.IsVertical && g.X1 == 200f);
+        Assert.DoesNotContain(r.Guides, g => !g.IsVertical);
+    }
+
+    [Fact]
+    public void VerticalOnly_SnapsUpOrDown_AndHoldsTheSidewaysMoveAtZero()
+    {
+        var r = SnapEngine.Solve(Diagonal(), 1f, 1f, 1f, new SnapSettings(), axes: DragAxes.VerticalOnly);
+        Assert.Equal((0f, -2f), (r.Dx, r.Dy));
+        Assert.Equal((SnapKind.None, SnapKind.Edge), (r.KindX, r.KindY));
+        Assert.Contains(r.Guides, g => !g.IsVertical && g.Y1 == 100f);
+        Assert.DoesNotContain(r.Guides, g => g.IsVertical);
+    }
+
+    [Fact]
+    public void AxisLock_KeepsTheGridOffTheLockedAxis()
+    {
+        var lonely = Scene(new Box(13, 27, 50, 20));
+        var r = SnapEngine.Solve(lonely, 0f, 0f, 1f, new SnapSettings { Grid = true, GridSize = 10 }, axes: DragAxes.HorizontalOnly);
+        Assert.Equal((-3f, 0f), (r.Dx, r.Dy));
+        Assert.Equal((SnapKind.Grid, SnapKind.None), (r.KindX, r.KindY));
+    }
+
+    [Fact]
+    public void AxisLock_AppliesWhileSuspended()
+    {
+        // With Shift as the suspend key, a Shift-drag snaps nothing but is still Grasshopper's one-axis drag.
+        var r = SnapEngine.Solve(Diagonal(), 3.4f, 2.6f, 1f, new SnapSettings(), suspended: true, axes: DragAxes.HorizontalOnly);
+        Assert.Equal((3f, 0f), (r.Dx, r.Dy));
+        Assert.Empty(r.Guides);
+    }
+
+    [Fact]
+    public void ShiftDrag_GrasshoppersOwnLockLeavesDetentsMoveAsItIs()
+    {
+        for (var dx = -20; dx <= 20; dx++)
+        {
+            for (var dy = -20; dy <= 20; dy++)
+            {
+                var r = SnapEngine.Solve(Diagonal(), dx, dy, 1f, new SnapSettings(), axes: SnapEngine.ShiftLockedAxes(dx, dy));
+                // Grasshopper's rule, applied to what Detent hands it.
+                var kept = Math.Abs(r.Dx) >= Math.Abs(r.Dy) ? (r.Dx, 0f) : (0f, r.Dy);
+                Assert.Equal((r.Dx, r.Dy), kept);
+            }
+        }
+    }
+
     [Fact]
     public void Grid_AppliesOnlyWhenNothingElseIsInRange()
     {

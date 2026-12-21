@@ -108,7 +108,9 @@ namespace Detent.GH1.UI
             }
 
             items.Add(Toggle("Snapping", s.Enabled, (p, v) => p.Enabled = v,
-                $"Snap dragged objects to wires, edges, gaps and the grid. Hold {KeyName(s.SuspendKey)} while dragging to snap nothing."));
+                "Snap dragged objects to wires, edges, gaps and the grid, sideways and up or down in the same drag. " +
+                "Drag with Shift to move along one axis only (Grasshopper's own lock); Detent then snaps along that axis." +
+                (s.SuspendKey == SuspendKey.None ? "" : $" Hold {KeyName(s.SuspendKey)} while dragging to snap nothing.")));
             items.Add(Toggle("Whole-unit moves (no drift)", s.WholeUnits, (p, v) => p.WholeUnits = v,
                 "Move by whole canvas units only, so objects that move together keep their exact spacing. Works with snapping off too."));
             items.Add(new ToolStripSeparator());
@@ -173,7 +175,7 @@ namespace Detent.GH1.UI
         {
             var item = new ToolStripMenuItem($"Hold to suspend: {KeyName(current)}")
             {
-                ToolTipText = "While this key is held during a drag nothing snaps.",
+                ToolTipText = "While this key is held during a drag nothing snaps. Shift also keeps Grasshopper's one-axis drag.",
             };
             foreach (var key in new[] { SuspendKey.Ctrl, SuspendKey.Shift, SuspendKey.None })
             {

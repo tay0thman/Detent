@@ -6,7 +6,7 @@ Install it from Rhino's Package Manager (search for **Detent**), or with `_Packa
 
 Grasshopper 2 has snapping built in (**Layout Alignment**), so Detent is a Grasshopper 1 plugin only. See [Grasshopper 2](#grasshopper-2).
 
-> **Status (2026-12-08): version 1.0.0**, for Rhino 8 and Rhino 9 on Windows (.NET only, not .NET Framework). Snapping works in Grasshopper 1 on Rhino 9; Rhino 8's Grasshopper has the same drag code (checked in Rhino 8.35's `Grasshopper.dll`) and the Rhino 8 build compiles against Rhino 8.0's Grasshopper, but it has not been tried in Rhino 8. Builds have no warnings, and 38 unit tests pass, including ones that replay Grasshopper's drag arithmetic to show groups do not drift ([item 3](#assumptions-to-check)). The rest of the [checklist](#test-in-rhino) has not been worked through yet.
+> **Status (2026-12-21): version 1.0.1**, for Rhino 8 and Rhino 9 on Windows (.NET only, not .NET Framework). 1.0.1 makes Shift-drags snap along the one axis Grasshopper keeps ([item 4](#assumptions-to-check)); 1.0.0 was the first release. Snapping works in Grasshopper 1 on Rhino 9; Rhino 8's Grasshopper has the same drag code (checked in Rhino 8.35's `Grasshopper.dll`) and the Rhino 8 build compiles against Rhino 8.0's Grasshopper, but it has not been tried in Rhino 8. Builds have no warnings, and 52 unit tests pass, including ones that replay Grasshopper's drag arithmetic to show groups do not drift ([item 3](#assumptions-to-check)). The rest of the [checklist](#test-in-rhino) has not been worked through yet.
 
 ## Why
 
@@ -73,6 +73,10 @@ A **Detent** menu appears in the Grasshopper menu bar, before Help:
 
 How a snap is chosen, per axis: every candidate within reach is scored by distance. Wires pull twice as hard as edges, and harder again when one move straightens several wires, so two wires at 3 units beat one wire at 2, but one wire at 2 beats two at 6. The grid only applies on an axis where nothing else is within reach.
 
+Each axis snaps on its own, so one drag can line up a left edge with the component above and straighten a wire at the same time.
+
+**Shift-drag** is Grasshopper's own one-axis drag: it keeps the larger of the sideways and up-down moves and drops the other. Detent locks the same axis first and snaps only along it, so it never shows a guide for a snap that Grasshopper would drop. With **Hold to suspend** set to Shift, a Shift-drag snaps nothing but still keeps to one axis.
+
 **Settings file:** `%APPDATA%\Detent\settings.json`, shared by Rhino 8 and Rhino 9. Every running Rhino reads it, and edits apply as soon as you save. Keys Detent no longer uses, such as `syncGrasshopper2` from 0.1.0, are ignored. Fields not in the menu:
 
 - `neighbourRange` (default 300): how far, in canvas units, another object can be and still count for alignment.
@@ -121,11 +125,11 @@ To publish (Rhino 9's `Yak.exe`; log in once per machine with your Rhino account
 ```
 
 ```powershell
-& "C:\Program Files\Rhino 9\System\Yak.exe" push src\Detent.GH1\bin\Release\detent-1.0.0-rh8_0-win.yak
+& "C:\Program Files\Rhino 9\System\Yak.exe" push src\Detent.GH1\bin\Release\detent-1.0.1-rh8_0-win.yak
 ```
 
 ```powershell
-& "C:\Program Files\Rhino 9\System\Yak.exe" push src\Detent.GH1\bin\Release\detent-1.0.0-rh9_0-win.yak
+& "C:\Program Files\Rhino 9\System\Yak.exe" push src\Detent.GH1\bin\Release\detent-1.0.1-rh9_0-win.yak
 ```
 
 A pushed version cannot be replaced, only hidden with `yak yank`; bump the version in `Directory.Build.props` for every release.
@@ -169,6 +173,8 @@ Checklist:
 - [ ] Wires: drag a component whose input comes from a slider. Near level, it clicks into place, the wire goes straight, and a thick coral line shows it.
 - [ ] Edges: drag a component below another; left and right edges click into line with a thin coral guide.
 - [ ] Gaps: stack two components; the lower one settles 10 units below the upper, with a dashed "10" dimension.
+- [ ] Both axes: drag a wired component below and to the right of another. In one drag its left edge lines up with the component above and its wire goes straight, with both guides showing.
+- [ ] Shift-drag: the component moves along one axis only, snaps along that axis, and shows no guide for the other.
 - [ ] Hold Ctrl while dragging: nothing snaps.
 - [ ] Alt-drag to copy: the copy snaps too (to the original's edges as well).
 - [ ] Esc while dragging cancels, and objects go back. Ctrl+Z after a drag undoes it.
@@ -177,7 +183,7 @@ Checklist:
 
 ## Assumptions to check
 
-Items 1 and 2 were confirmed by reading the installed `Grasshopper.dll` and by the first Rhino test. Item 3 was found by reading it and is covered by unit tests. All three hold for Rhino 8.35's `Grasshopper.dll` too: same drag arithmetic, same round-down, same clean-up, same three private fields.
+Items 1 and 2 were confirmed by reading the installed `Grasshopper.dll` and by the first Rhino test. Items 3 and 4 were found by reading it and are covered by unit tests. All four hold for Rhino 8.35's `Grasshopper.dll` too: same drag arithmetic, same round-down, same Shift lock, same clean-up, same three private fields.
 
 1. ~~Grasshopper 1 creates its drag on mouse down.~~ **Confirmed:** `GH_Canvas.MouseDown_DefaultBehaviour` creates `GH_DragInteraction` when you press on a component, parameter or group with something selected. Clicks that a widget or an object handles itself (sliders, panels, buttons) never get a drag, so Detent leaves them alone.
 2. ~~`GH_DragInteraction` positions objects from the mouse event it is given.~~ **Confirmed:** it moves everything by the event's canvas position minus the mouse-down point, in both move and copy (Alt) mode, and records undo from the same event.
@@ -185,6 +191,9 @@ Items 1 and 2 were confirmed by reading the installed `Grasshopper.dll` and by t
 3. **Grasshopper rounds positions down, in 32-bit floats.** `GH_DragInteraction.DragObjects` (and the Alt-copy path) computes `offset = mouse - mouseDown` and sets each object to `start + offset`, both as 32-bit floats. `GH_ComponentAttributes.Layout` then sets `Pivot = GH_Convert.ToPoint(Pivot)`, which uses `Math.Floor`. The mouse comes from `GH_Viewport.UnprojectX`, `(pixel - panX) * (1 / zoom)`.
    - Detent 0.1.0 handed Grasshopper a mouse at `mouseDown + move`. In floats that sum can lose its last bit, so the offset Grasshopper computed was sometimes a hair under the whole move. Objects at small coordinates then rounded down a unit short while others did not: about 3% of drags split a group, as often as or more often than plain Grasshopper at most zoom levels.
    - Fixed in `Whole.MouseFor`: it picks the float mouse coordinate whose distance from `mouseDown`, as Grasshopper computes it, is at least the move and less than half a unit over, so every object lands exactly on its start plus the move. `GrasshopperDragTests` replays Grasshopper's arithmetic near every power of two and over 200,000 random viewports, and finds no drift.
+4. **Shift-drag keeps one axis, after Detent snaps.** When Shift alone is held (`Control.ModifierKeys == Keys.Shift`), `DragObjects` keeps the larger of the two offsets it is given, sideways on a tie, sets the other to zero, and skips its own wire snap.
+   - Detent 1.0.0 snapped both axes regardless. On a Shift-drag one axis's snap was thrown away, but Detent still drew its guide, which suggested Detent could only snap one way at a time. A user reported exactly that.
+   - Fixed in 1.0.1: on a Shift-drag Detent locks the same axis first (`SnapEngine.ShiftLockedAxes`) and snaps only along it. A unit test applies Grasshopper's rule to every move Detent hands over and checks that it changes nothing.
 
 ## Project layout
 
@@ -224,7 +233,7 @@ Detent/
 
 | Phase | Scope |
 |---|---|
-| 1 (1.0.0) | Live snapping in Grasshopper 1 for Rhino 8 and 9, Snapping Gecko detection, Yak packages |
+| 1 (1.0.0, 1.0.1) | Live snapping in Grasshopper 1 for Rhino 8 and 9, Snapping Gecko detection, Yak packages; 1.0.1: Shift-drags snap along the axis Grasshopper keeps |
 | 2 | Work through the Rhino checklist; icon |
 | 3 | Commands for the selection: straighten all wires, distribute evenly, repair drift in old files |
 | 4 | Snap while resizing panels and sliders; snap groups to each other |

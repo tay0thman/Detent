@@ -14,6 +14,18 @@ namespace Detent.Core
         Grid,
     }
 
+    /// <summary>Which way a drag may move.</summary>
+    public enum DragAxes
+    {
+        Both,
+
+        /// <summary>Sideways only: the vertical move is held at zero and nothing snaps up or down.</summary>
+        HorizontalOnly,
+
+        /// <summary>Up and down only: the horizontal move is held at zero and nothing snaps sideways.</summary>
+        VerticalOnly,
+    }
+
     /// <summary>A guide line to draw while dragging, in canvas units.</summary>
     public readonly struct Guide
     {
@@ -137,12 +149,21 @@ namespace Detent.Core
         /// <param name="zoom">Canvas zoom factor; snap radii are in screen pixels and shrink in canvas units as you zoom in.</param>
         /// <param name="settings">The snapping profile.</param>
         /// <param name="suspended">True while the suspend key is held: no snapping, but whole-unit moves still apply.</param>
-        public static SnapResult Solve(SnapScene scene, float rawDx, float rawDy, float zoom, SnapSettings settings, bool suspended = false)
+        /// <param name="axes">Which way the drag may move; the other axis stays at zero and does not snap.</param>
+        public static SnapResult Solve(SnapScene scene, float rawDx, float rawDy, float zoom, SnapSettings settings, bool suspended = false,
+            DragAxes axes = DragAxes.Both)
         {
             if (scene == null)
                 throw new ArgumentNullException(nameof(scene));
             if (settings == null)
                 throw new ArgumentNullException(nameof(settings));
+
+            var snapX = axes != DragAxes.VerticalOnly;
+            var snapY = axes != DragAxes.HorizontalOnly;
+            if (!snapX)
+                rawDx = 0f;
+            if (!snapY)
+                rawDy = 0f;
 
             if (!settings.Enabled || suspended)
             {
@@ -163,8 +184,8 @@ namespace Detent.Core
             if (settings.Wires)
                 CollectWireCandidates(scene.Wires, rawDy, ys);
 
-            var bestX = Pick(xs, radius, wireRadius);
-            var bestY = Pick(ys, radius, wireRadius);
+            var bestX = snapX ? Pick(xs, radius, wireRadius) : null;
+            var bestY = snapY ? Pick(ys, radius, wireRadius) : null;
 
             var cx = bestX?.Correction ?? 0f;
             var cy = bestY?.Correction ?? 0f;
@@ -173,12 +194,12 @@ namespace Detent.Core
 
             if (settings.Grid)
             {
-                if (bestX == null)
+                if (snapX && bestX == null)
                 {
                     cx = GridCorrection(moved.Left, settings.GridSize);
                     kindX = SnapKind.Grid;
                 }
-                if (bestY == null)
+                if (snapY && bestY == null)
                 {
                     cy = GridCorrection(moved.Top, settings.GridSize);
                     kindY = SnapKind.Grid;
@@ -198,6 +219,13 @@ namespace Detent.Core
             var straight = CountStraightWires(scene.Wires, dy);
             return new SnapResult(dx, dy, kindX, kindY, final, guides, straight);
         }
+
+        /// <summary>
+        /// The axis Grasshopper 1 keeps when you drag with Shift held: the larger move, sideways on a tie. It zeroes
+        /// the other move after Detent has snapped, so Detent locks the same axis first and snaps only along it.
+        /// </summary>
+        public static DragAxes ShiftLockedAxes(float rawDx, float rawDy) =>
+            Math.Abs(rawDx) >= Math.Abs(rawDy) ? DragAxes.HorizontalOnly : DragAxes.VerticalOnly;
 
         private static void CollectBoxCandidates(Box moved, Box other, SnapSettings s, List<Candidate> xs, List<Candidate> ys)
         {

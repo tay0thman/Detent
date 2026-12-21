@@ -142,8 +142,16 @@ namespace Detent.GH1.Snapping
             var scenes = _scenes!.Value;
             var scene = DragAccess.IsCopyMode(this) ? scenes.Copy : scenes.Drag;
             var down = CanvasPointDown;
+            var rawDx = e.CanvasX - down.X;
+            var rawDy = e.CanvasY - down.Y;
+            var keys = Control.ModifierKeys;
 
-            var result = SnapEngine.Solve(scene, e.CanvasX - down.X, e.CanvasY - down.Y, sender.Viewport.Zoom, settings, Suspended(settings));
+            // A Shift-drag (Shift alone) is Grasshopper's one-axis drag: it keeps the larger move and zeroes the
+            // other after Detent has snapped. Lock the same axis first, so Detent snaps along it and draws no guide
+            // for a snap Grasshopper would throw away.
+            var axes = keys == Keys.Shift ? SnapEngine.ShiftLockedAxes(rawDx, rawDy) : DragAxes.Both;
+
+            var result = SnapEngine.Solve(scene, rawDx, rawDy, sender.Viewport.Zoom, settings, Suspended(settings, keys), axes);
             _last = result;
 
             // Not down + delta: in 32-bit floats that can land a hair short and Grasshopper rounds positions down.
@@ -153,9 +161,8 @@ namespace Detent.GH1.Snapping
             return new GH_CanvasMouseEvent(control, canvasPoint, e.Button, e.Clicks, e.Delta);
         }
 
-        private static bool Suspended(SnapSettings settings)
+        private static bool Suspended(SnapSettings settings, Keys keys)
         {
-            var keys = Control.ModifierKeys;
             return settings.SuspendKey switch
             {
                 SuspendKey.Ctrl => (keys & Keys.Control) == Keys.Control,
