@@ -12,6 +12,9 @@ namespace Detent.GH1.Snapping
     /// <summary>Turns the Grasshopper document into a <see cref="SnapScene"/> when a drag starts.</summary>
     internal static class SceneBuilder
     {
+        /// <summary>How far outside the view, in canvas units, an object can be and still be snapped to.</summary>
+        private const int OffScreenMargin = 300;
+
         /// <summary>
         /// The objects being dragged: what Grasshopper says it is dragging, or else the selection, plus the contents
         /// of any dragged group.
@@ -46,8 +49,11 @@ namespace Detent.GH1.Snapping
         /// </summary>
         public static (SnapScene Drag, SnapScene Copy)? Build(GH_Canvas canvas, GH_Document doc, HashSet<IGH_DocumentObject> moving, SnapSettings settings)
         {
+            // Objects in view, plus those just outside it. A long range must not reach further off screen than this,
+            // or drags would snap to objects nobody can see.
             var visible = canvas.Viewport.VisibleRegion;
-            visible.Inflate(settings.NeighbourRange, settings.NeighbourRange);
+            var margin = Math.Min(settings.NeighbourRange, OffScreenMargin);
+            visible.Inflate(margin, margin);
 
             Box? union = null;
             Box? groupUnion = null;

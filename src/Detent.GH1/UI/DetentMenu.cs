@@ -128,8 +128,11 @@ namespace Detent.GH1.UI
                 Toggle("Grid", s.Grid, (p, v) => p.Grid = v,
                     $"Snap the top-left corner to a {s.GridSize}-unit grid when nothing else is within reach."),
                 new ToolStripSeparator(),
-                Choice("Snap distance", new[] { 4, 6, 8, 12, 16, 24 }, s.RadiusPixels, (p, v) => p.RadiusPixels = v, "{0} px"),
-                Choice("Wire snap distance", new[] { 6, 8, 12, 16, 24, 32 }, s.WireRadiusPixels, (p, v) => p.WireRadiusPixels = v, "{0} px"),
+                RangeMenu(s.NeighbourRange),
+                Choice("Snap distance", new[] { 4, 6, 8, 12, 16, 24, 32, 48 }, s.RadiusPixels, (p, v) => p.RadiusPixels = v, "{0} px",
+                    "How close to lining up a drag must be before it snaps, in screen pixels."),
+                Choice("Wire snap distance", new[] { 6, 8, 12, 16, 24, 32, 48 }, s.WireRadiusPixels, (p, v) => p.WireRadiusPixels = v, "{0} px",
+                    "How close to straight a wire must be before it snaps, in screen pixels."),
                 Choice("Vertical gap", new[] { 0, 4, 6, 8, 10, 12, 16, 20, 24 }, s.VerticalGap, (p, v) => p.VerticalGap = v, "{0}"),
                 Choice("Horizontal gap", new[] { 10, 20, 30, 40, 50, 60, 80, 100 }, s.HorizontalGap, (p, v) => p.HorizontalGap = v, "{0}"),
                 Choice("Grid size", new[] { 5, 10, 20, 25, 50 }, s.GridSize, (p, v) => p.GridSize = v, "{0}"),
@@ -157,10 +160,30 @@ namespace Detent.GH1.UI
             return item;
         }
 
-        private static ToolStripMenuItem Choice(string text, int[] values, int current, Action<SnapSettings, int> set, string format)
+        private static ToolStripMenuItem RangeMenu(int current)
+        {
+            var item = new ToolStripMenuItem($"Align with: {RangeName(current)}")
+            {
+                ToolTipText = "How far away another object can be and still be lined up with. Nearer objects are preferred. " +
+                    "Pick a shorter range if a busy canvas snaps to too much.",
+            };
+            var ranges = new[] { 300, 600, 1000, 2000, SnapSettings.EverythingInView };
+            foreach (var range in ranges.Append(current).Distinct().OrderBy(r => r))
+            {
+                var option = new ToolStripMenuItem(RangeName(range)) { Checked = range == current };
+                option.Click += (s, e) => Profile.Update(p => p.NeighbourRange = range);
+                item.DropDownItems.Add(option);
+            }
+            return item;
+        }
+
+        private static string RangeName(int range) =>
+            range >= SnapSettings.EverythingInView ? "everything in view" : $"objects within {range} units";
+
+        private static ToolStripMenuItem Choice(string text, int[] values, int current, Action<SnapSettings, int> set, string format, string? tip = null)
         {
             var label = string.Format(format, current);
-            var item = new ToolStripMenuItem($"{text}: {label}");
+            var item = new ToolStripMenuItem($"{text}: {label}") { ToolTipText = tip };
             var options = values.Contains(current) ? values : values.Append(current).OrderBy(v => v).ToArray();
             foreach (var value in options)
             {

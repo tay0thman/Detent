@@ -16,7 +16,19 @@ namespace Detent.Core
     /// </summary>
     public sealed class SnapSettings
     {
-        public const int CurrentVersion = 1;
+        /// <summary>
+        /// 2 (Detent 1.0.2): <see cref="NeighbourRange"/> reaches everything in view by default instead of 300 units.
+        /// </summary>
+        public const int CurrentVersion = 2;
+
+        /// <summary>
+        /// A <see cref="NeighbourRange"/> wider than any canvas view, so only the view limits what is used. Kept a plain
+        /// distance rather than a special value because Rhino 8 and 9 share the settings file: Detent 1.0.1 and older
+        /// read it as their own maximum.
+        /// </summary>
+        public const int EverythingInView = 100000;
+
+        private const int OldDefaultRange = 300;
 
         public int Version { get; set; } = CurrentVersion;
 
@@ -61,8 +73,12 @@ namespace Detent.Core
         /// <summary>How close, in screen pixels, a wire must be to straight before it snaps.</summary>
         public int WireRadiusPixels { get; set; } = 12;
 
-        /// <summary>Only objects within this distance of the dragged objects, in canvas units, are used for alignment.</summary>
-        public int NeighbourRange { get; set; } = 300;
+        /// <summary>
+        /// Only objects within this distance of the dragged objects, in canvas units, are used for alignment. Nearer
+        /// objects are preferred. This is how far away the other object may be; how close to lining up the dragged
+        /// objects must be is <see cref="RadiusPixels"/>.
+        /// </summary>
+        public int NeighbourRange { get; set; } = EverythingInView;
 
         /// <summary>Draw guide lines while dragging.</summary>
         public bool ShowGuides { get; set; } = true;
@@ -74,16 +90,23 @@ namespace Detent.Core
 
         public SnapSettings Clone() => (SnapSettings)MemberwiseClone();
 
-        /// <summary>Clamps every number to a usable range, so a hand-edited file cannot break dragging.</summary>
+        /// <summary>
+        /// Brings a profile from an older version up to date, and clamps every number to a usable range, so a
+        /// hand-edited file cannot break dragging.
+        /// </summary>
         public SnapSettings Normalise()
         {
+            // Every saved profile holds every value, and version 1 had no menu for the range, so 300 there is the old
+            // default rather than a choice.
+            if (Version < 2 && NeighbourRange == OldDefaultRange)
+                NeighbourRange = EverythingInView;
             Version = CurrentVersion;
             GridSize = Clamp(GridSize, 1, 500);
             VerticalGap = Clamp(VerticalGap, 0, 500);
             HorizontalGap = Clamp(HorizontalGap, 0, 500);
             RadiusPixels = Clamp(RadiusPixels, 1, 64);
             WireRadiusPixels = Clamp(WireRadiusPixels, 1, 64);
-            NeighbourRange = Clamp(NeighbourRange, 0, 5000);
+            NeighbourRange = Clamp(NeighbourRange, 0, EverythingInView);
             if (!Enum.IsDefined(typeof(SuspendKey), SuspendKey))
                 SuspendKey = SuspendKey.Ctrl;
             return this;

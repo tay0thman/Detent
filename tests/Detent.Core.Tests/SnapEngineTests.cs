@@ -78,9 +78,42 @@ public class SnapEngineTests
     public void NeighboursBeyondRange_AreIgnored()
     {
         var scene = Scene(new Box(0, 1000, 50, 20), new Box(3, 0, 60, 30));
-        var r = SnapEngine.Solve(scene, 0f, 0f, 1f, OnlyEdges());
+        var settings = OnlyEdges();
+        settings.NeighbourRange = 300;
+        var r = SnapEngine.Solve(scene, 0f, 0f, 1f, settings);
         Assert.Equal(SnapKind.None, r.KindX);
         Assert.Equal(0f, r.Dx);
+    }
+
+    [Fact]
+    public void BothAxes_SnapToObjectsFarAcrossTheCanvas()
+    {
+        // A user's layout: a corner component, one far to its right and one far below, in different groups.
+        // Up to 1.0.1 anything more than 300 units away was ignored, so neither axis snapped.
+        var right = new Box(1500, 0, 50, 24);
+        var below = new Box(0, 900, 50, 24);
+        var scene = Scene(new Box(3, -2, 50, 24), right, below);
+
+        var r = SnapEngine.Solve(scene, 0f, 0f, 1f, new SnapSettings());
+        Assert.Equal((-3f, 2f), (r.Dx, r.Dy));
+        Assert.Equal((SnapKind.Edge, SnapKind.Edge), (r.KindX, r.KindY));
+        Assert.Contains(r.Guides, g => g.IsVertical && g.Y2 >= 924f);
+        Assert.Contains(r.Guides, g => !g.IsVertical && g.X2 >= 1550f);
+
+        var old = SnapEngine.Solve(scene, 0f, 0f, 1f, new SnapSettings { NeighbourRange = 300 });
+        Assert.Equal((SnapKind.None, SnapKind.None), (old.KindX, old.KindY));
+    }
+
+    [Fact]
+    public void NearObject_BeatsAFarOneThatIsSlightlyCloserToLiningUp()
+    {
+        var moving = new Box(0, 100, 50, 20);
+        var near = new Box(4, 0, 60, 30);
+        var far = new Box(-3, -1500, 60, 30);
+
+        Assert.Equal(4f, SnapEngine.Solve(Scene(moving, near, far), 0f, 0f, 1f, OnlyEdges()).Dx);
+        // On its own the far one still snaps.
+        Assert.Equal(-3f, SnapEngine.Solve(Scene(moving, far), 0f, 0f, 1f, OnlyEdges()).Dx);
     }
 
     [Fact]

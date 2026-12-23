@@ -6,7 +6,7 @@ Install it from Rhino's Package Manager (search for **Detent**), or with `_Packa
 
 Grasshopper 2 has snapping built in (**Layout Alignment**), so Detent is a Grasshopper 1 plugin only. See [Grasshopper 2](#grasshopper-2).
 
-> **Status (2026-12-21): version 1.0.1**, for Rhino 8 and Rhino 9 on Windows (.NET only, not .NET Framework). 1.0.1 makes Shift-drags snap along the one axis Grasshopper keeps ([item 4](#assumptions-to-check)); 1.0.0 was the first release. Snapping works in Grasshopper 1 on Rhino 9; Rhino 8's Grasshopper has the same drag code (checked in Rhino 8.35's `Grasshopper.dll`) and the Rhino 8 build compiles against Rhino 8.0's Grasshopper, but it has not been tried in Rhino 8. Builds have no warnings, and 52 unit tests pass, including ones that replay Grasshopper's drag arithmetic to show groups do not drift ([item 3](#assumptions-to-check)). The rest of the [checklist](#test-in-rhino) has not been worked through yet.
+> **Status (2026-12-23): version 1.0.2**, for Rhino 8 and Rhino 9 on Windows (.NET only, not .NET Framework). 1.0.2 lines up with everything in view instead of only objects within 300 units ([Decisions](#decisions)); 1.0.1 made Shift-drags snap along the one axis Grasshopper keeps ([item 4](#assumptions-to-check)); 1.0.0 was the first release. Snapping works in Grasshopper 1 on Rhino 9; Rhino 8's Grasshopper has the same drag code (checked in Rhino 8.35's `Grasshopper.dll`) and the Rhino 8 build compiles against Rhino 8.0's Grasshopper, but it has not been tried in Rhino 8. Builds have no warnings, and 57 unit tests pass, including ones that replay Grasshopper's drag arithmetic to show groups do not drift ([item 3](#assumptions-to-check)). The rest of the [checklist](#test-in-rhino) has not been worked through yet.
 
 ## Why
 
@@ -67,11 +67,13 @@ A **Detent** menu appears in the Grasshopper menu bar, before Help:
 - **Snapping**: the master switch.
 - **Whole-unit moves (no drift)**: works even with snapping off.
 - **Straighten wires**, **Align edges**, **Align centres**, **Keep gaps**, **Grid**.
-- **Snap distance**, **Wire snap distance** (screen pixels, so they feel the same at any zoom), **Vertical gap**, **Horizontal gap**, **Grid size** (canvas units).
+- **Align with**: how far away another object can be and still be lined up with. **Everything in view** by default, or objects within 300, 600, 1000 or 2000 canvas units.
+- **Snap distance**, **Wire snap distance**: how close to lining up a drag must be before it snaps (screen pixels, so they feel the same at any zoom).
+- **Vertical gap**, **Horizontal gap**, **Grid size** (canvas units).
 - **Show guides**, and **Hold to suspend** (Ctrl, Shift or nothing): hold the key while dragging to snap nothing.
 - **Open settings file**, **Reset to defaults**.
 
-How a snap is chosen, per axis: every candidate within reach is scored by distance. Wires pull twice as hard as edges, and harder again when one move straightens several wires, so two wires at 3 units beat one wire at 2, but one wire at 2 beats two at 6. The grid only applies on an axis where nothing else is within reach.
+How a snap is chosen, per axis: every candidate within reach is scored by distance. Wires pull twice as hard as edges, and harder again when one move straightens several wires, so two wires at 3 units beat one wire at 2, but one wire at 2 beats two at 6. The grid only applies on an axis where nothing else is within reach. Objects up to 300 units away count the same; beyond that, an object counts for less the further away it is, so one close by wins over a distant one that is about as close to lining up.
 
 Each axis snaps on its own, so one drag can line up a left edge with the component above and straighten a wire at the same time.
 
@@ -79,7 +81,6 @@ Each axis snaps on its own, so one drag can line up a left edge with the compone
 
 **Settings file:** `%APPDATA%\Detent\settings.json`, shared by Rhino 8 and Rhino 9. Every running Rhino reads it, and edits apply as soon as you save. Keys Detent no longer uses, such as `syncGrasshopper2` from 0.1.0, are ignored. Fields not in the menu:
 
-- `neighbourRange` (default 300): how far, in canvas units, another object can be and still count for alignment.
 - `diagnostics` (default false): report what Detent does on the Rhino command line. Turn it on for the first test.
 
 ## Build and run
@@ -125,11 +126,11 @@ To publish (Rhino 9's `Yak.exe`; log in once per machine with your Rhino account
 ```
 
 ```powershell
-& "C:\Program Files\Rhino 9\System\Yak.exe" push src\Detent.GH1\bin\Release\detent-1.0.1-rh8_0-win.yak
+& "C:\Program Files\Rhino 9\System\Yak.exe" push src\Detent.GH1\bin\Release\detent-1.0.2-rh8_0-win.yak
 ```
 
 ```powershell
-& "C:\Program Files\Rhino 9\System\Yak.exe" push src\Detent.GH1\bin\Release\detent-1.0.1-rh9_0-win.yak
+& "C:\Program Files\Rhino 9\System\Yak.exe" push src\Detent.GH1\bin\Release\detent-1.0.2-rh9_0-win.yak
 ```
 
 A pushed version cannot be replaced, only hidden with `yak yank`; bump the version in `Directory.Build.props` for every release.
@@ -174,6 +175,8 @@ Checklist:
 - [ ] Edges: drag a component below another; left and right edges click into line with a thin coral guide.
 - [ ] Gaps: stack two components; the lower one settles 10 units below the upper, with a dashed "10" dimension.
 - [ ] Both axes: drag a wired component below and to the right of another. In one drag its left edge lines up with the component above and its wire goes straight, with both guides showing.
+- [ ] Across the canvas: put one component far to the right (over 300 units) and one far below, then drag a third to the corner. It lines up with both.
+- [ ] Menu: **Align with** shows **everything in view**, also with a settings file from 1.0.1; picking **objects within 300 units** stops the far ones from snapping.
 - [ ] Shift-drag: the component moves along one axis only, snaps along that axis, and shows no guide for the other.
 - [ ] Hold Ctrl while dragging: nothing snaps.
 - [ ] Alt-drag to copy: the copy snaps too (to the original's edges as well).
@@ -192,7 +195,7 @@ Items 1 and 2 were confirmed by reading the installed `Grasshopper.dll` and by t
    - Detent 0.1.0 handed Grasshopper a mouse at `mouseDown + move`. In floats that sum can lose its last bit, so the offset Grasshopper computed was sometimes a hair under the whole move. Objects at small coordinates then rounded down a unit short while others did not: about 3% of drags split a group, as often as or more often than plain Grasshopper at most zoom levels.
    - Fixed in `Whole.MouseFor`: it picks the float mouse coordinate whose distance from `mouseDown`, as Grasshopper computes it, is at least the move and less than half a unit over, so every object lands exactly on its start plus the move. `GrasshopperDragTests` replays Grasshopper's arithmetic near every power of two and over 200,000 random viewports, and finds no drift.
 4. **Shift-drag keeps one axis, after Detent snaps.** When Shift alone is held (`Control.ModifierKeys == Keys.Shift`), `DragObjects` keeps the larger of the two offsets it is given, sideways on a tie, sets the other to zero, and skips its own wire snap.
-   - Detent 1.0.0 snapped both axes regardless. On a Shift-drag one axis's snap was thrown away, but Detent still drew its guide, which suggested Detent could only snap one way at a time. A user reported exactly that.
+   - Detent 1.0.0 snapped both axes regardless. On a Shift-drag one axis's snap was thrown away, but Detent still drew its guide.
    - Fixed in 1.0.1: on a Shift-drag Detent locks the same axis first (`SnapEngine.ShiftLockedAxes`) and snaps only along it. A unit test applies Grasshopper's rule to every move Detent hands over and checks that it changes nothing.
 
 ## Project layout
@@ -227,13 +230,14 @@ Detent/
   - Layout Alignment's settings live in `Grasshopper2.UI.Canvas.SnappingSettings.Current`, which is public and settable, and are saved to `%APPDATA%\Grasshopper2\Settings\CanvasSnapping.ghs`. Its out-of-the-box defaults are every rule except centres, gaps 10 and 100, and snap distances 5 and 5.
   - Whole-unit moves or a grid in Grasshopper 2 would need a hook into its drag, which is `sealed`.
 - **Rhino 8 and Rhino 9, .NET only, Windows only (1.0.0).** No .NET Framework (`net48`) build for Rhino 8 started that way. No Mac build: it was never tested, and the canvas hooks and menu are Windows Forms.
+- **Line up with everything in view (1.0.2).** Up to 1.0.1 only objects within 300 canvas units counted, and that limit was only in the settings file. On a large screen it covers a small part of the canvas, so a component between two distant groups often snapped one way or not at all, and a user reported it as not being able to snap both ways at once. Now the view is the limit (plus 300 units around it, measured when the drag starts), nearer objects are preferred, and **Align with** in the menu shortens the range for busy canvases. Settings files from 1.0.1 and older hold the old default of 300 whether or not anyone chose it, so Detent replaces exactly that value once (`version` 1 to 2) and keeps any other.
 - **Defaults close to Grasshopper 2's Layout Alignment** (centres off, everything else on), so moving between the two Grasshoppers feels alike.
 
 ## Roadmap
 
 | Phase | Scope |
 |---|---|
-| 1 (1.0.0, 1.0.1) | Live snapping in Grasshopper 1 for Rhino 8 and 9, Snapping Gecko detection, Yak packages; 1.0.1: Shift-drags snap along the axis Grasshopper keeps |
+| 1 (1.0.0 to 1.0.2) | Live snapping in Grasshopper 1 for Rhino 8 and 9, Snapping Gecko detection, Yak packages; 1.0.1: Shift-drags snap along the axis Grasshopper keeps; 1.0.2: line up with everything in view |
 | 2 | Work through the Rhino checklist; icon |
 | 3 | Commands for the selection: straighten all wires, distribute evenly, repair drift in old files |
 | 4 | Snap while resizing panels and sliders; snap groups to each other |

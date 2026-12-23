@@ -61,7 +61,27 @@ public class SettingsTests
         var s = SettingsStore.Parse("{ \"radiusPixels\": 0, \"gridSize\": -5, \"neighbourRange\": 999999, // comment\n }");
         Assert.Equal(1, s.RadiusPixels);
         Assert.Equal(1, s.GridSize);
-        Assert.Equal(5000, s.NeighbourRange);
+        Assert.Equal(SnapSettings.EverythingInView, s.NeighbourRange);
+    }
+
+    [Fact]
+    public void Parse_Version1File_SwapsTheOldDefaultRangeForEverythingInView()
+    {
+        // 1.0.1 and older saved every value, so most files hold the old default of 300 without anyone choosing it.
+        var s = SettingsStore.Parse("{ \"version\": 1, \"neighbourRange\": 300, \"radiusPixels\": 24 }");
+        Assert.Equal(SnapSettings.EverythingInView, s.NeighbourRange);
+        Assert.Equal(24, s.RadiusPixels);
+        Assert.Equal(SnapSettings.CurrentVersion, s.Version);
+    }
+
+    [Theory]
+    [InlineData("{ \"version\": 1, \"neighbourRange\": 800 }", 800)] // edited by hand
+    [InlineData("{ \"version\": 2, \"neighbourRange\": 300 }", 300)] // picked in the menu
+    public void Parse_KeepsARangeSomeoneChose(string json, int expected)
+    {
+        var s = SettingsStore.Parse(json);
+        Assert.Equal(expected, s.NeighbourRange);
+        Assert.Equal(expected, SettingsStore.Parse(SettingsStore.Serialise(s)).NeighbourRange);
     }
 
     [Fact]

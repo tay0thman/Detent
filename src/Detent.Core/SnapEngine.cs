@@ -114,6 +114,12 @@ namespace Detent.Core
         /// <summary>Tolerance for "already lined up", in canvas units.</summary>
         public const float Tolerance = 0.5f;
 
+        /// <summary>
+        /// Objects up to this far away, in canvas units, all count the same. Beyond it an object counts for less the
+        /// further away it is, so with a long reach the objects close by still win.
+        /// </summary>
+        private const float NearRange = 300f;
+
         private const float GuideOverhang = 6f;
         private const int MaxGuides = 32;
 
@@ -131,16 +137,20 @@ namespace Detent.Core
 
         private readonly struct Candidate
         {
-            public Candidate(SnapKind kind, float correction, int count = 1)
+            public Candidate(SnapKind kind, float correction, int count = 1, float farness = 1f)
             {
                 Kind = kind;
                 Correction = correction;
                 Count = count;
+                Farness = farness;
             }
 
             public SnapKind Kind { get; }
             public float Correction { get; }
             public int Count { get; }
+
+            /// <summary>1 for objects close by, more for objects further away. Multiplies the score, so lower wins.</summary>
+            public float Farness { get; }
         }
 
         /// <param name="scene">The drag, captured when it started.</param>
@@ -230,25 +240,27 @@ namespace Detent.Core
         private static void CollectBoxCandidates(Box moved, Box other, SnapSettings s, List<Candidate> xs, List<Candidate> ys)
         {
             // Left/right/centre alignment matters for objects above or below; top/bottom for objects beside.
-            var column = moved.GapY(other) <= s.NeighbourRange;
-            var row = moved.GapX(other) <= s.NeighbourRange;
+            var gapX = moved.GapX(other);
+            var gapY = moved.GapY(other);
+            var column = gapY <= s.NeighbourRange;
+            var row = gapX <= s.NeighbourRange;
 
             if (s.Edges)
             {
                 if (column)
                 {
-                    xs.Add(new Candidate(SnapKind.Edge, other.Left - moved.Left));
-                    xs.Add(new Candidate(SnapKind.Edge, other.Right - moved.Right));
+                    xs.Add(new Candidate(SnapKind.Edge, other.Left - moved.Left, farness: Farness(gapY)));
+                    xs.Add(new Candidate(SnapKind.Edge, other.Right - moved.Right, farness: Farness(gapY)));
                 }
                 if (row)
                 {
-                    ys.Add(new Candidate(SnapKind.Edge, other.Top - moved.Top));
-                    ys.Add(new Candidate(SnapKind.Edge, other.Bottom - moved.Bottom));
+                    ys.Add(new Candidate(SnapKind.Edge, other.Top - moved.Top, farness: Farness(gapX)));
+                    ys.Add(new Candidate(SnapKind.Edge, other.Bottom - moved.Bottom, farness: Farness(gapX)));
                 }
             }
 
             if (s.Centres && column)
-                xs.Add(new Candidate(SnapKind.Centre, other.CentreX - moved.CentreX));
+                xs.Add(new Candidate(SnapKind.Centre, other.CentreX - moved.CentreX, farness: Farness(gapY)));
 
             if (s.Gaps)
             {
@@ -297,7 +309,7 @@ namespace Detent.Core
                 var distance = Math.Abs(c.Correction);
                 if (distance > (c.Kind == SnapKind.Wire ? wireRadius : radius))
                     continue;
-                var score = distance / Weight(c);
+                var score = distance * c.Farness / Weight(c);
                 if (score < bestScore || (score == bestScore && best != null && c.Kind < best.Value.Kind))
                 {
                     best = c;
@@ -309,6 +321,8 @@ namespace Detent.Core
 
         /// <summary>Wires pull twice as hard as edges, and harder still when one move straightens several.</summary>
         private static float Weight(Candidate c) => c.Kind == SnapKind.Wire ? 2f * c.Count : 1f;
+
+        private static float Farness(float gap) => Math.Max(1f, gap / NearRange);
 
         private static float GridCorrection(float value, int size) =>
             size <= 0 ? 0f : (float)Math.Floor(value / size + 0.5f) * size - value;
